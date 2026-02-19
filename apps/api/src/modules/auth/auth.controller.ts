@@ -19,6 +19,15 @@ export async function register(req: Request, res: Response, next: NextFunction) 
   }
 }
 
+export async function signup(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await authService.signup(req.body);
+    res.status(201).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 export async function getMe(req: Request, res: Response, next: NextFunction) {
   try {
     const user = await authService.getUserById(req.auth!.userId);

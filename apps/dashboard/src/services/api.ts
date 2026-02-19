@@ -37,6 +37,19 @@ export const api = {
       method: "POST",
       body: JSON.stringify(data),
     }),
+  signup: (data: {
+    email: string;
+    password: string;
+    name: string;
+    restaurantName: string;
+    phone: string;
+    whatsappNumber: string;
+    city?: string;
+  }) =>
+    request<{ token: string; user: any }>("/auth/signup", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
   getMe: () => request<any>("/auth/me"),
 
   // Restaurants

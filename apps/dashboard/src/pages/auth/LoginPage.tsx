@@ -1,5 +1,5 @@
 import { useState, FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../store/auth";
 
 export default function LoginPage() {
@@ -29,7 +29,7 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-gray-50">
       <div className="max-w-md w-full mx-4">
         <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-primary-600">Potafo</h1>
+          <Link to="/" className="text-4xl font-bold text-primary-600">Potafo</Link>
           <p className="text-gray-500 mt-2">
             Malayalam AI Phone Ordering for Restaurants
           </p>
@@ -82,6 +82,13 @@ export default function LoginPage() {
           >
             {loading ? "Signing in..." : "Sign In"}
           </button>
+
+          <p className="text-sm text-center text-gray-500 mt-4">
+            Don't have an account?{" "}
+            <Link to="/signup" className="text-primary-600 hover:underline">
+              Sign up
+            </Link>
+          </p>
         </form>
       </div>
     </div>

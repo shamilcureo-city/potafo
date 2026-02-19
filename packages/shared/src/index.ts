@@ -52,4 +52,4 @@ export {
   orderFiltersSchema,
 } from "./validation/order.js";
 
-export { loginSchema, registerSchema } from "./validation/auth.js";
+export { loginSchema, registerSchema, signupSchema } from "./validation/auth.js";
