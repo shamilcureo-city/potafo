@@ -1,0 +1,194 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Restaurant ──────────────────────────────────────────────
+
+model Restaurant {
+  id               String    @id @default(cuid())
+  name             String
+  nameMl           String?
+  phone            String
+  whatsappNumber   String
+  virtualNumber    String?   @unique
+  address          String?
+  city             String?
+  operatingHours   Json?
+  isActive         Boolean   @default(true)
+  subscriptionPlan String    @default("starter")
+  subscriptionEnd  DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  categories MenuCategory[]
+  orders     Order[]
+  calls      Call[]
+  users      User[]
+
+  @@index([city])
+  @@index([isActive])
+}
+
+// ─── Menu ────────────────────────────────────────────────────
+
+model MenuCategory {
+  id           String  @id @default(cuid())
+  restaurantId String
+  name         String
+  nameMl       String?
+  sortOrder    Int     @default(0)
+  isActive     Boolean @default(true)
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  items      MenuItem[]
+
+  @@index([restaurantId])
+}
+
+model MenuItem {
+  id          String  @id @default(cuid())
+  categoryId  String
+  name        String
+  nameMl      String?
+  description String?
+  price       Decimal
+  isAvailable Boolean @default(true)
+  isVeg       Boolean @default(false)
+  imageUrl    String?
+
+  category   MenuCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  variants   MenuVariant[]
+  orderItems OrderItem[]
+
+  @@index([categoryId])
+}
+
+model MenuVariant {
+  id         String  @id @default(cuid())
+  menuItemId String
+  name       String
+  nameMl     String?
+  priceAdj   Decimal @default(0)
+
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+
+  @@index([menuItemId])
+}
+
+// ─── Orders ──────────────────────────────────────────────────
+
+model Order {
+  id                String      @id @default(cuid())
+  restaurantId      String
+  orderNumber       Int
+  customerPhone     String
+  customerName      String?
+  status            OrderStatus @default(PENDING)
+  type              OrderType   @default(DELIVERY)
+  totalAmount       Decimal
+  notes             String?
+  callId            String?     @unique
+  whatsappAlertSent Boolean     @default(false)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id])
+  call       Call?      @relation(fields: [callId], references: [id])
+  items      OrderItem[]
+
+  @@index([restaurantId, createdAt])
+  @@index([status])
+  @@index([customerPhone])
+}
+
+enum OrderStatus {
+  PENDING
+  ACCEPTED
+  PREPARING
+  READY
+  DELIVERED
+  CANCELLED
+  CALLBACK_NEEDED
+}
+
+enum OrderType {
+  DELIVERY
+  PICKUP
+  DINEIN
+}
+
+model OrderItem {
+  id          String  @id @default(cuid())
+  orderId     String
+  menuItemId  String
+  quantity    Int
+  variantName String?
+  unitPrice   Decimal
+  notes       String?
+
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id])
+
+  @@index([orderId])
+}
+
+// ─── Calls ───────────────────────────────────────────────────
+
+model Call {
+  id             String     @id @default(cuid())
+  restaurantId   String
+  exotelCallSid  String     @unique
+  callerNumber   String
+  virtualNumber  String
+  status         CallStatus @default(IN_PROGRESS)
+  duration       Int?
+  recordingUrl   String?
+  transcription  Json?
+  aiConfidence   Float?
+  fallbackReason String?
+  createdAt      DateTime   @default(now())
+  endedAt        DateTime?
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id])
+  order      Order?
+
+  @@index([restaurantId, createdAt])
+  @@index([status])
+}
+
+enum CallStatus {
+  IN_PROGRESS
+  COMPLETED
+  FALLBACK
+  MISSED
+  FAILED
+}
+
+// ─── Users ───────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         UserRole @default(RESTAURANT_STAFF)
+  restaurantId String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  restaurant Restaurant? @relation(fields: [restaurantId], references: [id])
+
+  @@index([restaurantId])
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  RESTAURANT_OWNER
+  RESTAURANT_STAFF
+}
