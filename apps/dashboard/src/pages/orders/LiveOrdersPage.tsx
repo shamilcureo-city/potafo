@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuthStore } from "../../store/auth";
 import { api } from "../../services/api";
 
@@ -16,45 +16,126 @@ const NEXT_STATUS: Record<string, string> = {
   READY: "DELIVERED",
 };
 
+const ACTIVE_STATUSES = ["PENDING", "ACCEPTED", "PREPARING", "READY"];
+
 export default function LiveOrdersPage() {
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [connected, setConnected] = useState(false);
   const user = useAuthStore((s) => s.user);
+  const eventSourceRef = useRef<EventSource | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const fetchOrders = useCallback(async () => {
-    if (!user?.restaurantId) return;
-    try {
-      const data = await api.getOrders(user.restaurantId, { status: "PENDING" });
-      // Also get ACCEPTED, PREPARING, READY
-      const active = await api.getOrders(user.restaurantId);
-      setOrders(
-        (active.orders ?? []).filter((o: any) =>
-          ["PENDING", "ACCEPTED", "PREPARING", "READY"].includes(o.status)
-        )
-      );
-    } catch (err) {
-      console.error("Failed to load orders:", err);
-    } finally {
-      setLoading(false);
+  // Play notification sound for new orders
+  const playNotification = useCallback(() => {
+    if (!audioRef.current) {
+      audioRef.current = new Audio("data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQ==");
     }
-  }, [user?.restaurantId]);
+    audioRef.current.play().catch(() => {});
+  }, []);
 
   useEffect(() => {
-    fetchOrders();
-    const interval = setInterval(fetchOrders, 5000);
-    return () => clearInterval(interval);
-  }, [fetchOrders]);
+    if (!user?.restaurantId) return;
+
+    const token = localStorage.getItem("potafo_token");
+    const url = `/api/restaurants/${user.restaurantId}/orders/live`;
+
+    // Use SSE for real-time updates
+    const eventSource = new EventSource(
+      `${url}${url.includes("?") ? "&" : "?"}token=${token}`
+    );
+    eventSourceRef.current = eventSource;
+
+    eventSource.onopen = () => {
+      setConnected(true);
+    };
+
+    eventSource.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+
+        switch (data.type) {
+          case "init":
+          case "sync":
+            // Full order list — replace current state
+            setOrders(
+              (data.orders ?? []).filter((o: any) =>
+                ACTIVE_STATUSES.includes(o.status)
+              )
+            );
+            setLoading(false);
+            break;
+
+          case "new_order":
+            // New order arrived — add to list
+            if (data.order && ACTIVE_STATUSES.includes(data.order.status)) {
+              setOrders((prev) => {
+                const exists = prev.some((o) => o.id === data.order.id);
+                if (exists) return prev;
+                return [data.order, ...prev];
+              });
+              playNotification();
+            }
+            break;
+
+          case "order_update":
+            // Order status changed — update or remove
+            if (data.order) {
+              setOrders((prev) => {
+                if (ACTIVE_STATUSES.includes(data.order.status)) {
+                  // Update existing order
+                  const exists = prev.some((o) => o.id === data.order.id);
+                  if (exists) {
+                    return prev.map((o) =>
+                      o.id === data.order.id ? data.order : o
+                    );
+                  }
+                  return [data.order, ...prev];
+                } else {
+                  // Remove completed/cancelled order
+                  return prev.filter((o) => o.id !== data.order.id);
+                }
+              });
+            }
+            break;
+        }
+      } catch {}
+    };
+
+    eventSource.onerror = () => {
+      setConnected(false);
+    };
+
+    return () => {
+      eventSource.close();
+      eventSourceRef.current = null;
+    };
+  }, [user?.restaurantId, playNotification]);
 
   async function handleStatusUpdate(orderId: string, currentStatus: string) {
     const nextStatus = NEXT_STATUS[currentStatus];
     if (!nextStatus) return;
-    await api.updateOrderStatus(orderId, nextStatus);
-    fetchOrders();
+    try {
+      const updated = await api.updateOrderStatus(orderId, nextStatus);
+      // Optimistically update the UI
+      setOrders((prev) => {
+        if (ACTIVE_STATUSES.includes(updated.status)) {
+          return prev.map((o) => (o.id === updated.id ? updated : o));
+        }
+        return prev.filter((o) => o.id !== updated.id);
+      });
+    } catch (err) {
+      console.error("Failed to update order status:", err);
+    }
   }
 
   async function handleReject(orderId: string) {
-    await api.updateOrderStatus(orderId, "CANCELLED");
-    fetchOrders();
+    try {
+      await api.updateOrderStatus(orderId, "CANCELLED");
+      setOrders((prev) => prev.filter((o) => o.id !== orderId));
+    } catch (err) {
+      console.error("Failed to reject order:", err);
+    }
   }
 
   if (loading) {
@@ -68,7 +149,13 @@ export default function LiveOrdersPage() {
   return (
     <div className="p-8">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Live Orders</h1>
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl font-bold text-gray-900">Live Orders</h1>
+          <span
+            className={`w-2 h-2 rounded-full ${connected ? "bg-green-500" : "bg-red-500"}`}
+            title={connected ? "Connected" : "Reconnecting..."}
+          />
+        </div>
         <span className="text-sm text-gray-500">
           {orders.length} active order{orders.length !== 1 ? "s" : ""}
         </span>
@@ -78,7 +165,7 @@ export default function LiveOrdersPage() {
         <div className="bg-white rounded-xl border p-12 text-center">
           <p className="text-gray-500 text-lg">No active orders</p>
           <p className="text-gray-400 text-sm mt-2">
-            New orders from phone calls will appear here
+            New orders from phone calls will appear here in real-time
           </p>
         </div>
       ) : (

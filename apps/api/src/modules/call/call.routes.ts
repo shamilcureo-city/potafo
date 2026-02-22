@@ -15,4 +15,12 @@ router.post("/webhooks/exotel/incoming", callController.handleIncoming);
 router.post("/webhooks/exotel/status", callController.handleStatusUpdate);
 router.post("/webhooks/exotel/recording", callController.handleRecording);
 
+// HTTP voice exchange endpoint (raw audio in/out, for non-streaming fallback)
+import express from "express";
+router.post(
+  "/voice/:callId",
+  express.raw({ type: "audio/*", limit: "5mb" }),
+  callController.handleVoiceExchange
+);
+
 export default router;
