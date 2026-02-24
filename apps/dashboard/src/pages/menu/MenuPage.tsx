@@ -1,11 +1,17 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useAuthStore } from "../../store/auth";
 import { api } from "../../services/api";
 
 export default function MenuPage() {
   const [categories, setCategories] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const [uploadResult, setUploadResult] = useState<{
+    status: string;
+    message: string;
+  } | null>(null);
   const user = useAuthStore((s) => s.user);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     async function fetch() {
@@ -24,10 +30,42 @@ export default function MenuPage() {
 
   async function handleToggle(itemId: string) {
     await api.toggleItemAvailability(itemId);
-    // Refresh
     if (user?.restaurantId) {
       const data = await api.getMenu(user.restaurantId);
       setCategories(data);
+    }
+  }
+
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !user?.restaurantId) return;
+
+    setUploading(true);
+    setUploadResult(null);
+
+    try {
+      const result = await api.uploadMenu(user.restaurantId, file);
+      setUploadResult({
+        status: result.status,
+        message: result.message,
+      });
+
+      // Refresh menu if extraction succeeded
+      if (result.status === "success") {
+        const data = await api.getMenu(user.restaurantId);
+        setCategories(data);
+      }
+    } catch (err: any) {
+      setUploadResult({
+        status: "error",
+        message: err.message || "Upload failed",
+      });
+    } finally {
+      setUploading(false);
+      // Reset file input
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
     }
   }
 
@@ -41,10 +79,48 @@ export default function MenuPage() {
     <div className="p-8">
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-gray-900">Menu Management</h1>
-        <button className="bg-primary-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-700">
-          Upload Menu (AI)
-        </button>
+        <div className="flex items-center gap-3">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*,.pdf"
+            onChange={handleFileUpload}
+            className="hidden"
+          />
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
+            className={`px-4 py-2 rounded-lg text-sm font-medium ${
+              uploading
+                ? "bg-gray-300 text-gray-500 cursor-not-allowed"
+                : "bg-primary-600 text-white hover:bg-primary-700"
+            }`}
+          >
+            {uploading ? "Extracting menu..." : "Upload Menu (AI)"}
+          </button>
+        </div>
       </div>
+
+      {/* Upload result message */}
+      {uploadResult && (
+        <div
+          className={`mb-6 p-4 rounded-lg text-sm ${
+            uploadResult.status === "success"
+              ? "bg-green-50 text-green-700 border border-green-200"
+              : uploadResult.status === "error"
+                ? "bg-red-50 text-red-700 border border-red-200"
+                : "bg-yellow-50 text-yellow-700 border border-yellow-200"
+          }`}
+        >
+          {uploadResult.message}
+          <button
+            onClick={() => setUploadResult(null)}
+            className="float-right text-current opacity-50 hover:opacity-100"
+          >
+            x
+          </button>
+        </div>
+      )}
 
       {categories.length === 0 ? (
         <div className="bg-white rounded-xl border p-12 text-center">

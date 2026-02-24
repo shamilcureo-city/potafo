@@ -87,4 +87,31 @@ export const api = {
   getCalls: (restaurantId: string) =>
     request<any[]>(`/restaurants/${restaurantId}/calls`),
   getCall: (id: string) => request<any>(`/calls/${id}`),
+
+  // Analytics
+  getAnalytics: (restaurantId: string) =>
+    request<any>(`/restaurants/${restaurantId}/analytics`),
+
+  // Menu upload (multipart form with image file)
+  uploadMenu: async (restaurantId: string, file: File) => {
+    const token = localStorage.getItem("potafo_token");
+    const formData = new FormData();
+    formData.append("menu", file);
+
+    const res = await fetch(
+      `/api/restaurants/${restaurantId}/menu/upload`,
+      {
+        method: "POST",
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: formData,
+      }
+    );
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({ error: { message: "Upload failed" } }));
+      throw new Error(error.error?.message || "Upload failed");
+    }
+    return res.json();
+  },
 };

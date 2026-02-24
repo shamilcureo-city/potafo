@@ -12,9 +12,23 @@ export async function getMenu(req: Request, res: Response, next: NextFunction) {
 
 export async function uploadMenu(req: Request, res: Response, next: NextFunction) {
   try {
+    const file = (req as any).file as { buffer: Buffer; mimetype: string } | undefined;
+
+    let imageBase64: string | undefined;
+    let mimeType: string | undefined;
+
+    if (file) {
+      imageBase64 = file.buffer.toString("base64");
+      mimeType = file.mimetype;
+    }
+
     const result = await menuService.extractMenuFromUpload(
       req.params.restaurantId,
-      req.body
+      {
+        imageBase64,
+        mimeType,
+        text: req.body?.text,
+      }
     );
     res.json(result);
   } catch (err) {

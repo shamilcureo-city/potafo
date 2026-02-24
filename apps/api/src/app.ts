@@ -15,6 +15,7 @@ import menuRoutes from "./modules/menu/menu.routes.js";
 import orderRoutes from "./modules/order/order.routes.js";
 import callRoutes from "./modules/call/call.routes.js";
 import whatsappRoutes from "./modules/whatsapp/whatsapp.routes.js";
+import analyticsRoutes from "./modules/analytics/analytics.routes.js";
 
 const app = express();
 const server = createServer(app);
@@ -38,6 +39,7 @@ app.use("/api", menuRoutes);
 app.use("/api", orderRoutes);
 app.use("/api", callRoutes);
 app.use("/api", whatsappRoutes);
+app.use("/api", analyticsRoutes);
 
 // Error handler (must be last)
 app.use(errorHandler);
