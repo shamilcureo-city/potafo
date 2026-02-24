@@ -223,38 +223,27 @@ export async function getTopItems(
   // Fetch item names and calculate revenue
   const result: TopItem[] = [];
   for (const item of items) {
-    const menuItem = await prisma.menuItem.findUnique({
-      where: { id: item.menuItemId },
-      select: { name: true },
-    });
-
-    const revenueResult = await prisma.orderItem.aggregate({
-      where: {
-        menuItemId: item.menuItemId,
-        order: {
-          restaurantId,
-          createdAt: { gte: since },
-          status: { not: "CANCELLED" },
+    const [menuItem, orderItems] = await Promise.all([
+      prisma.menuItem.findUnique({
+        where: { id: item.menuItemId },
+        select: { name: true },
+      }),
+      prisma.orderItem.findMany({
+        where: {
+          menuItemId: item.menuItemId,
+          order: {
+            restaurantId,
+            createdAt: { gte: since },
+            status: { not: "CANCELLED" },
+          },
         },
-      },
-      _sum: { quantity: true },
-    });
-
-    // Calculate revenue from unit prices * quantities
-    const orderItems = await prisma.orderItem.findMany({
-      where: {
-        menuItemId: item.menuItemId,
-        order: {
-          restaurantId,
-          createdAt: { gte: since },
-          status: { not: "CANCELLED" },
-        },
-      },
-      select: { unitPrice: true, quantity: true },
-    });
+        select: { unitPrice: true, quantity: true },
+      }),
+    ]);
 
     const totalRevenue = orderItems.reduce(
-      (sum, oi) => sum + Number(oi.unitPrice) * oi.quantity,
+      (sum: number, oi: { unitPrice: unknown; quantity: number }) =>
+        sum + Number(oi.unitPrice) * oi.quantity,
       0
     );
 
